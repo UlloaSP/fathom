@@ -23,8 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# Track de clingo
-.track-token
+# fathom
+.fathom-token
 .progress.json
 __pycache__/
 *.py.bak

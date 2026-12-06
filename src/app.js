@@ -1,10 +1,12 @@
-/* La aplicación del track: mapa, ejercicios, índice de la API y editor integrado.
- * main.js la arranca con los datos de /api/track y la configuración del servidor. */
+/* La aplicación de fathom: lista de tracks y, dentro de cada track, su mapa,
+ * sus ejercicios, su índice de conceptos y el editor integrado.
+ * main.js la arranca con la lista de /api/tracks y la configuración del servidor;
+ * cada track se pide a /api/tracks/<track> la primera vez que se abre. */
 
-export function startApp(DATA, SERVER) {
-  const EX = DATA.exercises;
-  const STATUS = DATA.progress.status;
-  const ORDER = DATA.levels.flatMap(l => l.exercises);
+export function startApp(TRACKS, SERVER) {
+  // El track abierto. Las vistas de un track leen de aquí; useTrack() lo cambia.
+  let DATA = null, EX = {}, STATUS = {}, ORDER = [], TID = "", BASE = "#/";
+  const trackCache = new Map();
   const MARK = { completado: "●", disponible: "○", bloqueado: "·" };
   const STATUS_LABEL = { completado: "Completado", disponible: "Disponible", bloqueado: "Faltan requisitos" };
   const main = document.getElementById("main");
@@ -15,32 +17,50 @@ export function startApp(DATA, SERVER) {
   };
 
   /* ---------- Tema ---------- */
-  const savedTheme = store.get("clingo-track-theme");
+  const savedTheme = store.get("fathom-theme") || store.get("clingo-track-theme");
   if (savedTheme) document.documentElement.dataset.theme = savedTheme;
 
   /* ---------- Mapa lateral ---------- */
   function renderRail(current) {
     const nav = document.getElementById("rail-nav");
+    document.getElementById("brand-track").textContent = current === "tracks" ? "" : DATA.name;
+    if (current === "tracks") {
+      nav.innerHTML = `
+        <a class="rail-link" href="#/" aria-current="page">Tus tracks</a>
+        <div class="rail-level">
+          <h2>Tracks</h2>
+          <ol>${TRACKS.map(t => `<li class="rail-ex"><a href="#/t/${t.id}" title="${esc(t.subtitle)}">
+            <span class="mark ${t.done === t.nExercises ? "completado" : "disponible"}" aria-hidden="true">${t.done === t.nExercises ? MARK.completado : MARK.disponible}</span>
+            <span>${esc(t.name)} <span style="color:var(--muted)">(${t.done}/${t.nExercises})</span></span></a></li>`).join("")}</ol>
+        </div>
+        <button class="theme-btn" id="theme-btn" type="button">Cambiar a tema ${isDark() ? "claro" : "oscuro"}</button>`;
+      wireTheme(current);
+      return;
+    }
     const done = Object.values(STATUS).filter(s => s === "completado").length;
     nav.innerHTML = `
-      <a class="rail-link" href="#/" ${current === "home" ? 'aria-current="page"' : ""}>Inicio <span style="color:var(--muted)">(${done}/${ORDER.length})</span></a>
-      <a class="rail-link" href="#/api" ${current === "api" ? 'aria-current="page"' : ""}>Índice de la API</a>
+      <a class="rail-link" href="#/">Todos los tracks</a>
+      <a class="rail-link" href="${BASE}" ${current === "home" ? 'aria-current="page"' : ""}>Inicio de ${esc(DATA.name)} <span style="color:var(--muted)">(${done}/${ORDER.length})</span></a>
+      <a class="rail-link" href="${BASE}/api" ${current === "api" ? 'aria-current="page"' : ""}>${esc(DATA.index.title)}</a>
       ${DATA.levels.map(l => `
         <div class="rail-level">
           <h2>${l.number}. ${esc(l.title)}</h2>
           <ol>${l.exercises.map(slug => {
             const st = STATUS[slug];
             const cur = slug === current ? 'aria-current="page"' : "";
-            return `<li class="rail-ex"><a href="#/e/${slug}" ${cur} title="${esc(EX[slug].title)}: ${STATUS_LABEL[st]}">
+            return `<li class="rail-ex"><a href="${BASE}/e/${slug}" ${cur} title="${esc(EX[slug].title)}: ${STATUS_LABEL[st]}">
               <span class="mark ${st}" aria-hidden="true">${MARK[st]}</span>
               <span class="${st === "bloqueado" ? "locked-name" : ""}">${EX[slug].atom}</span></a></li>`;
           }).join("")}</ol>
         </div>`).join("")}
       <button class="theme-btn" id="theme-btn" type="button">Cambiar a tema ${isDark() ? "claro" : "oscuro"}</button>`;
+    wireTheme(current);
+  }
+  function wireTheme(current) {
     document.getElementById("theme-btn").addEventListener("click", () => {
       const next = isDark() ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      store.set("clingo-track-theme", next);
+      store.set("fathom-theme", next);
       renderRail(current);
     });
   }
@@ -55,7 +75,36 @@ export function startApp(DATA, SERVER) {
     toggle.setAttribute("aria-expanded", String(open));
   });
 
-  /* ---------- Portada ---------- */
+  /* ---------- Lista de tracks ---------- */
+  function renderTracks() {
+    const totalEx = TRACKS.reduce((n, t) => n + t.nExercises, 0);
+    main.innerHTML = `
+      <header class="home-head">
+        <h1>Tus tracks</h1>
+        <p>Cada track es un tema entero, de lo básico a lo que casi nadie explica: lecturas largas sobre cómo funciona por dentro, ejercicios con plantilla y tests que se ejecutan en tu máquina, y un editor aquí mismo.
+        ${TRACKS.length === 1 ? `De momento hay un track, con ${totalEx} ejercicios.` : `Hay ${TRACKS.length} tracks, con ${totalEx} ejercicios en total.`}</p>
+      </header>
+      <ul class="track-list" aria-label="Tracks">
+        ${TRACKS.map(t => {
+          const pct = t.nExercises ? Math.round((t.done / t.nExercises) * 100) : 0;
+          const verb = t.done === t.nExercises ? "Repasar" : t.started ? "Continuar" : "Empezar";
+          return `<li><a class="track-card" href="#/t/${t.id}">
+            <span class="track-id">${esc(t.name)}</span>
+            <span class="track-headline">${esc(t.headline)}</span>
+            <span class="track-sub">${esc(t.subtitle)}</span>
+            <span class="track-meta">${t.nExercises} ejercicios en ${t.nLevels} niveles${t.targets ? ` · ${esc(t.targets)}` : ""}</span>
+            <span class="track-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+            <span class="track-foot"><b>${verb}</b><span>${t.done} de ${t.nExercises} completados</span></span>
+          </a></li>`;
+        }).join("")}
+      </ul>
+      <section class="add-track" aria-labelledby="add-track-h">
+        <h2 id="add-track-h">Añadir un track</h2>
+        <p>Un track es una carpeta <code>tracks/&lt;nombre&gt;/</code> con un <code>track.json</code> (título, niveles y el orden de los ejercicios) y una subcarpeta <code>exercises/</code> con un ejercicio por carpeta, igual que los de <code>tracks/clingo/</code>. Reinicia el servidor y aparece aquí. <code>npm run verify</code> comprueba que cada plantilla falla y cada solución de referencia pasa.</p>
+      </section>`;
+  }
+
+  /* ---------- Portada de un track ---------- */
   function nextSlug() { return ORDER.find(s => STATUS[s] === "disponible"); }
 
   function renderHome() {
@@ -65,28 +114,28 @@ export function startApp(DATA, SERVER) {
       const pred = a.slice(0, a.indexOf("("));
       const atom = a.slice(a.indexOf("(") + 1, -1);
       const slug = ORDER.find(s => EX[s].atom === atom);
-      return `<a class="atom atom-in ${pred}" href="#/e/${slug}" style="animation-delay:${180 + i * 45}ms" title="${esc(EX[slug].title)}">${esc(a)}</a>`;
+      return `<a class="atom atom-in ${pred}" href="${BASE}/e/${slug}" style="animation-delay:${180 + i * 45}ms" title="${esc(EX[slug].title)}">${esc(a)}</a>`;
     }).join("");
     const endDelay = 180 + p.answer.length * 45 + 120;
     const totalWords = ORDER.reduce((n, s) => n + (EX[s].words || 0), 0);
     const totalTests = ORDER.reduce((n, s) => n + (EX[s].nTests || 0), 0);
     main.innerHTML = `
       <header class="home-head">
-        <h1>La API de Python de clingo, a fondo</h1>
-        <p>${ORDER.length} ejercicios en ${DATA.levels.length} niveles, del primer <code>Control</code> a un propagador escrito por ti.
+        <h1>${esc(DATA.headline)}</h1>
+        <p>${DATA.lead ? `${DATA.lead} ` : ""}${ORDER.length} ejercicios en ${DATA.levels.length} niveles.
         Cada uno trae una explicación larga de cómo funciona por dentro, una plantilla y tests que ejecutas en tu máquina.</p>
       </header>
 
       <div class="solver" role="group" aria-label="Tu progreso calculado por clingo">
         <section>
           <h2>progreso.lp</h2>
-          <p class="solver-comment">% ${p.n_exercises} hechos ejercicio/1 y ${p.n_requires} requiere/2, leídos de config.json</p>
+          <p class="solver-comment">% ${p.n_exercises} hechos ejercicio/1 y ${p.n_requires} requiere/2, leídos de tracks/${esc(TID)}/track.json</p>
           ${DATA.hero.facts}
           <div class="gap"></div>
           ${DATA.hero.rules}
         </section>
         <section aria-live="off">
-          <h2>salida de clingo ${esc(DATA.version)}</h2>
+          <h2>salida de ${esc(DATA.solver)}</h2>
           <div class="out">
             <span class="line dim">Solving...</span>
             <span class="line">Answer: 1</span>
@@ -95,15 +144,15 @@ export function startApp(DATA, SERVER) {
           </div>
         </section>
       </div>
-      <p class="solver-note">No es una ilustración: el servidor del track resuelve este programa con clingo cada vez que pasas los tests de un ejercicio, y los átomos de la salida son tu estado real. Pulsa cualquiera para abrir su ejercicio.</p>
+      <p class="solver-note">No es una ilustración: el servidor de fathom resuelve este programa con clingo cada vez que pasas los tests de un ejercicio, y los átomos de la salida son tu estado real. Pulsa cualquiera para abrir su ejercicio.</p>
 
-      ${next ? `<a class="cta" href="#/e/${next}">Continuar con ${esc(EX[next].title)} <small>${EX[next].atom}</small></a>`
+      ${next ? `<a class="cta" href="${BASE}/e/${next}">Continuar con ${esc(EX[next].title)} <small>${EX[next].atom}</small></a>`
              : `<p class="cta" style="background:var(--true)">Track completado</p>`}
 
       <ol class="steps" aria-label="Cómo se trabaja cada ejercicio">
         <li><h3>Lee la introducción</h3><p>Es el deep dive: qué hace cada llamada, qué pasa por dentro y dónde están las trampas. En total, unas ${Math.round(totalWords / 1000)} mil palabras.</p></li>
-        <li><h3>Escribe tu solución</h3><p>En el editor de esta web o en tu editor de siempre. Los dos escriben en el mismo fichero de <code>exercises/&lt;ejercicio&gt;/</code>, que ya trae las firmas.</p></li>
-        <li><h3>Ejecuta los tests</h3><p>Con el botón del editor, con <kbd>Ctrl</kbd> <kbd>Enter</kbd> o con <code>python track.py test &lt;ejercicio&gt;</code>. Son ${totalTests} en todo el track, agrupados por tarea. Al pasar todos, se desbloquea la solución de referencia.</p></li>
+        <li><h3>Escribe tu solución</h3><p>En el editor de esta web o en tu editor de siempre. Los dos escriben en el mismo fichero de <code>tracks/${esc(TID)}/exercises/&lt;ejercicio&gt;/</code>, que ya trae las firmas.</p></li>
+        <li><h3>Ejecuta los tests</h3><p>Con el botón del editor, con <kbd>Ctrl</kbd> <kbd>Enter</kbd> o con <code>python fathom.py test ${esc(TID)}/&lt;ejercicio&gt;</code>. Son ${totalTests} en todo el track, agrupados por tarea. Al pasar todos, se desbloquea la solución de referencia.</p></li>
       </ol>
 
       <section class="levels" aria-labelledby="levels-h">
@@ -115,7 +164,7 @@ export function startApp(DATA, SERVER) {
             <div>
               <h3>${esc(l.title)}</h3>
               <p>${esc(l.summary)}</p>
-              <div class="chips">${l.exercises.map(s => `<a class="chip ${STATUS[s]}" href="#/e/${s}" title="${esc(EX[s].title)}: ${STATUS_LABEL[STATUS[s]]}"><span aria-hidden="true">${MARK[STATUS[s]]}</span>${EX[s].atom}</a>`).join("")}</div>
+              <div class="chips">${l.exercises.map(s => `<a class="chip ${STATUS[s]}" href="${BASE}/e/${s}" title="${esc(EX[s].title)}: ${STATUS_LABEL[STATUS[s]]}"><span aria-hidden="true">${MARK[STATUS[s]]}</span>${EX[s].atom}</a>`).join("")}</div>
             </div>
             <div class="level-count">${done} de ${l.exercises.length}</div>
           </article>`;
@@ -139,10 +188,11 @@ export function startApp(DATA, SERVER) {
     const prev = ORDER[idx - 1], next = ORDER[idx + 1];
     const minutes = Math.max(1, Math.round((ex.words || 0) / 200));
     const diff = Array.from({ length: 5 }, (_, i) => `<i class="${i < (ex.difficulty || 1) ? "on" : ""}"></i>`).join("");
-    const path = `exercises/${slug}/${ex.module}.py`;
+    const path = ex.path;
+    const testCmd = `python fathom.py test ${TID}/${slug}`;
     main.innerHTML = `
       <header class="ex-head">
-        <p class="crumb"><a href="#/">Inicio</a> / Nivel ${level.number}: ${esc(level.title)}</p>
+        <p class="crumb"><a href="${BASE}">${esc(DATA.name)}</a> / Nivel ${level.number}: ${esc(level.title)}</p>
         <h1>${esc(ex.title)}</h1>
         <p class="blurb">${esc(ex.blurb)}</p>
         <ul class="facts">
@@ -153,16 +203,16 @@ export function startApp(DATA, SERVER) {
         </ul>
       </header>
       <div class="solve-row">
-        <a class="cta" href="#/e/${slug}/editor">Resolver en el editor</a>
+        <a class="cta" href="${BASE}/e/${slug}/editor">Resolver en el editor</a>
         <span>o en tu editor de siempre, con estos dos datos:</span>
       </div>
       <div class="run">
-        <div class="cmd"><span>Prueba</span><code>python track.py test ${slug}</code><button class="copy" type="button" data-copy="python track.py test ${slug}">Copiar</button></div>
+        <div class="cmd"><span>Prueba</span><code>${esc(testCmd)}</code><button class="copy" type="button" data-copy="${esc(testCmd)}">Copiar</button></div>
         <div class="cmd"><span>Edita</span><code>${path}</code><button class="copy" type="button" data-copy="${path}">Copiar</button></div>
       </div>
-      ${ex.prerequisites.length ? `<p class="prereq">Conviene haber hecho antes: ${ex.prerequisites.map(p => `<a href="#/e/${p}">${esc(EX[p]?.title || p)}</a>`).join(", ")}.</p>` : ""}
+      ${ex.prerequisites.length ? `<p class="prereq">Conviene haber hecho antes: ${ex.prerequisites.map(p => `<a href="${BASE}/e/${p}">${esc(EX[p]?.title || p)}</a>`).join(", ")}.</p>` : ""}
       <section class="concepts" aria-labelledby="concepts-h">
-        <h2 id="concepts-h">Partes de la API que practicas</h2>
+        <h2 id="concepts-h">${esc(DATA.conceptsLabel)}</h2>
         <ul>${ex.concepts.map(c => `<li><code>${esc(c)}</code></li>`).join("")}</ul>
       </section>
       <div class="tabs" role="tablist" aria-label="Secciones del ejercicio">
@@ -170,14 +220,14 @@ export function startApp(DATA, SERVER) {
       </div>
       <div id="panel" role="tabpanel" aria-labelledby="tab-${tab}"></div>
       <nav class="pager" aria-label="Ejercicios vecinos">
-        ${prev ? `<a href="#/e/${prev}"><span>Anterior</span><b>${esc(EX[prev].title)}</b></a>` : ""}
-        ${next ? `<a class="next" href="#/e/${next}"><span>Siguiente</span><b>${esc(EX[next].title)}</b></a>` : ""}
+        ${prev ? `<a href="${BASE}/e/${prev}"><span>Anterior</span><b>${esc(EX[prev].title)}</b></a>` : ""}
+        ${next ? `<a class="next" href="${BASE}/e/${next}"><span>Siguiente</span><b>${esc(EX[next].title)}</b></a>` : ""}
       </nav>`;
     renderPanel(slug, tab);
 
     const tabs = [...main.querySelectorAll(".tab")];
     tabs.forEach((b, i) => {
-      b.addEventListener("click", () => go(`#/e/${slug}/${b.dataset.tab}`, true));
+      b.addEventListener("click", () => go(`${BASE}/e/${slug}/${b.dataset.tab}`, true));
       b.addEventListener("keydown", e => {
         const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!d) return;
@@ -212,17 +262,17 @@ export function startApp(DATA, SERVER) {
       panel.innerHTML = `<div class="reading"><article class="prose" id="hints">${ex.hints}</article></div>`;
       foldHints(panel.querySelector("#hints"));
     } else if (tab === "stub") {
-      panel.innerHTML = `<div class="reading wide"><div class="prose"><p>Así empieza <code>exercises/${slug}/${ex.module}.py</code>. Escribe tu solución en el <a href="#/e/${slug}/editor">editor</a> o en tu editor de siempre.</p></div>${ex.stub}</div>`;
+      panel.innerHTML = `<div class="reading wide"><div class="prose"><p>Así empieza <code>${esc(ex.path)}</code>. Escribe tu solución en el <a href="${BASE}/e/${slug}/editor">editor</a> o en tu editor de siempre.</p></div>${ex.stub}</div>`;
     } else if (tab === "tests") {
       panel.innerHTML = `<div class="reading wide"><div class="prose"><p>Los tests son la especificación exacta. Si las instrucciones te dejan una duda, la respuesta está aquí. Cada test indica con <code>@pytest.mark.task</code> la tarea que comprueba.</p></div>${ex.tests}</div>`;
     } else if (tab === "solution") {
-      const revealed = STATUS[slug] === "completado" || store.get(`reveal:${slug}`) === "1";
+      const revealed = STATUS[slug] === "completado" || store.get(`reveal:${TID}/${slug}`) === "1";
       if (revealed) {
-        panel.innerHTML = `<div class="reading wide"><div class="prose"><p>Una forma de resolverlo, no la única. Compárala con la tuya: fíjate sobre todo en qué se copia dentro de los callbacks y qué se deja a clingo.</p></div>${ex.exemplar}</div>`;
+        panel.innerHTML = `<div class="reading wide"><div class="prose"><p>Una forma de resolverlo, no la única. Compárala con la tuya.${DATA.solutionNote ? ` ${DATA.solutionNote}` : ""}</p></div>${ex.exemplar}</div>`;
       } else {
         panel.innerHTML = `<div class="locked-box"><p>La solución de referencia se desbloquea cuando pasan todos los tests de este ejercicio. Verla antes resta mucho a lo que aprendes peleándote con él.</p>
           <button class="ghost" type="button" id="reveal">Mostrarla de todos modos</button></div>`;
-        panel.querySelector("#reveal").addEventListener("click", () => { store.set(`reveal:${slug}`, "1"); renderPanel(slug, "solution"); });
+        panel.querySelector("#reveal").addEventListener("click", () => { store.set(`reveal:${TID}/${slug}`, "1"); renderPanel(slug, "solution"); });
       }
     }
   }
@@ -270,13 +320,16 @@ export function startApp(DATA, SERVER) {
   /* ---------- Índice de la API ---------- */
   function renderApi() {
     // Las clases van primero, en orden alfabético; después, los grupos que no son clases.
-    const SPECIAL = ["clingo.ast", "Funciones del módulo clingo", "Lenguaje de entrada", "Opciones de línea de comandos", "Conceptos y mensajes"];
+    // `index.module` (en track.json) es el módulo de Python que documenta el track, si lo hay.
+    const mod = DATA.index.module;
+    const modRe = mod ? mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
+    const SPECIAL = [`${mod}.ast`, mod ? `Funciones del módulo ${mod}` : "Funciones", "Lenguaje de entrada", "Opciones de línea de comandos", "Conceptos y mensajes"];
     const groupOf = c => {
       if (/^--/.test(c)) return SPECIAL[3];
       if (/^[#@&]/.test(c)) return SPECIAL[2];
-      if (/^clingo\.ast\./.test(c)) return SPECIAL[0];
-      if (/^clingo\.[a-z]/.test(c)) return SPECIAL[1];
-      const m = c.match(/^(?:clingo\.)?([A-Z]\w*)/);
+      if (mod && new RegExp(`^${modRe}\\.ast\\.`).test(c)) return SPECIAL[0];
+      if (mod && new RegExp(`^${modRe}\\.[a-z]`).test(c)) return SPECIAL[1];
+      const m = c.match(mod ? new RegExp(`^(?:${modRe}\\.)?([A-Z]\\w*)`) : /^([A-Z]\w*)/);
       return m ? m[1] : SPECIAL[4];
     };
     const groups = {};
@@ -292,10 +345,10 @@ export function startApp(DATA, SERVER) {
     const total = keys.reduce((n, k) => n + Object.keys(groups[k]).length, 0);
     main.innerHTML = `
       <header class="api-head">
-        <h1>Índice de la API</h1>
-        <p>Las ${total} entradas que cubre el track, agrupadas por clase, con el ejercicio donde se practica cada una. Al final, las funciones sueltas, el lenguaje de entrada, las opciones de clingo y los conceptos generales.</p>
+        <h1>${esc(DATA.index.title)}</h1>
+        <p>Las ${total} entradas que cubre el track, con el ejercicio donde se practica cada una.${DATA.index.lead ? ` ${DATA.index.lead}` : ""}</p>
         <div class="api-filter"><label class="visually-hidden" for="api-q">Filtrar</label>
-          <input id="api-q" type="search" placeholder="Filtra, por ejemplo: assign_external" autocomplete="off"></div>
+          <input id="api-q" type="search" placeholder="${DATA.index.example ? `Filtra, por ejemplo: ${esc(DATA.index.example)}` : "Filtra"}" autocomplete="off"></div>
       </header>
       <div class="api-groups" id="api-groups"></div>`;
     const box = document.getElementById("api-groups");
@@ -304,8 +357,8 @@ export function startApp(DATA, SERVER) {
       const html = keys.map(k => {
         const items = Object.entries(groups[k]).filter(([c]) => !q || c.toLowerCase().includes(q));
         if (!items.length) return "";
-        return `<section class="api-group"><h2 class="${SPECIAL.includes(k) && k !== "clingo.ast" ? "prose-h" : ""}">${esc(k)}</h2><ul>${items.sort((a, b) => a[0].localeCompare(b[0])).map(([c, slugs]) =>
-          `<li><code>${esc(c)}</code><span>${slugs.map(s => `<a href="#/e/${s}">${EX[s].atom}</a>`).join(", ")}</span></li>`).join("")}</ul></section>`;
+        return `<section class="api-group"><h2 class="${SPECIAL.includes(k) && k !== SPECIAL[0] ? "prose-h" : ""}">${esc(k)}</h2><ul>${items.sort((a, b) => a[0].localeCompare(b[0])).map(([c, slugs]) =>
+          `<li><code>${esc(c)}</code><span>${slugs.map(s => `<a href="${BASE}/e/${s}">${EX[s].atom}</a>`).join(", ")}</span></li>`).join("")}</ul></section>`;
       }).join("");
       box.innerHTML = html || `<p class="empty">Ninguna parte de la API coincide con «${esc(q)}».</p>`;
     };
@@ -321,7 +374,7 @@ export function startApp(DATA, SERVER) {
   async function api(path, body) {
     const res = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "X-Track-Token": SERVER.token, "Content-Type": "application/json" },
+      headers: { "X-Fathom-Token": SERVER.token, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     let data = null;
@@ -345,8 +398,8 @@ export function startApp(DATA, SERVER) {
     main.innerHTML = `
       <div class="ws" id="ws">
         <header class="ws-bar">
-          <a class="ws-back" href="#/e/${slug}">${esc(ex.title)}</a>
-          <code class="ws-file" title="Lo que escribes se guarda en este fichero">exercises/${slug}/${ex.module}.py</code>
+          <a class="ws-back" href="${BASE}/e/${slug}">${esc(ex.title)}</a>
+          <code class="ws-file" title="Lo que escribes se guarda en este fichero">${esc(ex.path)}</code>
           <span class="ws-save" id="ws-save" role="status" aria-live="polite">Cargando…</span>
           <span class="ws-actions">
             <button class="ghost small" type="button" id="ws-reset" disabled>Restablecer plantilla</button>
@@ -371,7 +424,7 @@ export function startApp(DATA, SERVER) {
         </div>
       </div>`;
 
-    const st = ws = { slug, cm: null, textarea: null, data: null, dirty: false, running: false, saveTimer: null, saving: Promise.resolve() };
+    const st = ws = { slug, tid: TID, url: `/api/tracks/${TID}/exercises/${slug}`, cm: null, textarea: null, data: null, dirty: false, running: false, saveTimer: null, saving: Promise.resolve() };
     renderReadTab(slug, "instructions");
     const tabs = [...main.querySelectorAll("[data-rtab]")];
     tabs.forEach((b, i) => {
@@ -387,7 +440,7 @@ export function startApp(DATA, SERVER) {
     document.getElementById("ws-run").addEventListener("click", runTests);
     document.getElementById("ws-reset").addEventListener("click", resetCode);
 
-    Promise.all([api(`/api/exercises/${slug}`), loadCodeMirror()]).then(([data, hasCm]) => {
+    Promise.all([api(st.url), loadCodeMirror()]).then(([data, hasCm]) => {
       if (ws !== st) return;
       st.data = data;
       mountEditor(st, data.code, hasCm);
@@ -398,7 +451,7 @@ export function startApp(DATA, SERVER) {
       if (ws !== st) return;
       setSave(st, "Sin conexión con el servidor", "error");
       document.getElementById("ws-results").innerHTML = resHead("fail", "No se pudo abrir el ejercicio.",
-        `${esc(err.message)} Comprueba que el servidor del track (<code>npm start</code> o <code>npm run dev</code>) sigue abierto y recarga la página.`);
+        `${esc(err.message)} Comprueba que el servidor de fathom (<code>npm start</code> o <code>npm run dev</code>) sigue abierto y recarga la página.`);
     });
   }
 
@@ -480,7 +533,7 @@ export function startApp(DATA, SERVER) {
     const code = getCode(st);
     st.dirty = false;
     setSave(st, "Guardando…");
-    st.saving = api(`/api/exercises/${st.slug}/save`, { code })
+    st.saving = api(`${st.url}/save`, { code })
       .then(() => { if (!st.dirty) setSave(st, "Guardado"); })
       .catch(err => { st.dirty = true; setSave(st, `No se pudo guardar: ${err.message}`, "error"); });
     return st.saving;
@@ -492,7 +545,7 @@ export function startApp(DATA, SERVER) {
     if (!confirm("¿Volver a la plantilla original? Tu versión actual se guarda como copia en un fichero .bak junto al ejercicio.")) return;
     clearTimeout(st.saveTimer);
     try {
-      const r = await api(`/api/exercises/${st.slug}/reset`, {});
+      const r = await api(`${st.url}/reset`, {});
       setCode(st, r.code);
       st.dirty = false;
       setSave(st, "Plantilla restablecida");
@@ -512,15 +565,15 @@ export function startApp(DATA, SERVER) {
     res.classList.add("busy");
     res.innerHTML = `<p class="res-idle">Ejecutando ${EX[st.slug].nTests} tests con clingo…</p>`;
     try {
-      const report = await api(`/api/exercises/${st.slug}/run`, { code: getCode(st) });
-      if (report.progressPayload) applyProgress(report.progressPayload);
+      const report = await api(`${st.url}/run`, { code: getCode(st) });
+      if (report.progressPayload) applyProgress(st.tid, report.progressPayload);
       if (ws !== st) return;
       setSave(st, "Guardado");
       renderResults(st, report);
       res.scrollTop = 0;
     } catch (err) {
       if (ws === st) res.innerHTML = resHead("fail", "No se pudieron ejecutar los tests.",
-        `${esc(err.message)} Comprueba que el servidor del track (<code>npm start</code> o <code>npm run dev</code>) sigue abierto en la terminal.`);
+        `${esc(err.message)} Comprueba que el servidor de fathom (<code>npm start</code> o <code>npm run dev</code>) sigue abierto en la terminal.`);
     } finally {
       st.running = false;
       if (ws === st) { btn.disabled = false; label.textContent = "Ejecutar tests"; res.classList.remove("busy"); }
@@ -528,8 +581,8 @@ export function startApp(DATA, SERVER) {
   }
 
   const resHead = (kind, title, text) => `<div class="res-head ${kind}"><strong>${title}</strong>${text ? `<p>${text}</p>` : ""}</div>`;
-  // Las trazas traen rutas absolutas largas; desde exercises/ basta.
-  const tidy = s => String(s || "").replace(/(?:[A-Za-z]:)?[\\/][^\s"'<>]*?[\\/](exercises[\\/])/g, "$1");
+  // Las trazas traen rutas absolutas largas; desde tracks/ basta.
+  const tidy = s => String(s || "").replace(/(?:[A-Za-z]:)?[\\/][^\s"'<>]*?[\\/](tracks[\\/])/g, "$1");
   function humanize(name) {
     const base = name.replace(/^test_?/, "").replace(/\[(.*)\]$/, " ($1)").replace(/_/g, " ").trim();
     return base.charAt(0).toUpperCase() + base.slice(1);
@@ -562,7 +615,7 @@ export function startApp(DATA, SERVER) {
       html = `<div class="res-head pass ${r.newlyCompleted ? "new" : ""}">
         <strong>${tests.length === 1 ? "El test pasa." : `Los ${tests.length} tests pasan.`}</strong>
         <p>${r.newlyCompleted ? "Ejercicio completado. Ya puedes comparar tu solución con la de referencia." : "Este ejercicio ya estaba completado."}</p>
-        <p class="res-links"><a href="#/e/${st.slug}/solution">Ver la solución de referencia</a>${next ? `<a href="#/e/${next}">Siguiente: ${esc(EX[next].title)}</a>` : ""}</p>
+        <p class="res-links"><a href="${BASE}/e/${st.slug}/solution">Ver la solución de referencia</a>${next ? `<a href="${BASE}/e/${next}">Siguiente: ${esc(EX[next].title)}</a>` : ""}</p>
       </div>`;
     } else {
       html = resHead("fail", `${good} de ${tests.length} tests pasan.`, "");
@@ -596,17 +649,24 @@ export function startApp(DATA, SERVER) {
     res.innerHTML = html;
   }
 
-  function applyProgress(p) {
-    Object.assign(STATUS, p.progress.status);
-    DATA.progress = p.progress;
-    DATA.hero = p.hero;
-    for (const s of ORDER) EX[s].completedOn = p.completedOn[s] || null;
+  function applyProgress(tid, p) {
+    const data = trackCache.get(tid);
+    if (!data) return;
+    Object.assign(data.progress.status, p.progress.status);
+    data.progress = { ...p.progress, status: data.progress.status };
+    data.hero = p.hero;
+    for (const s of Object.keys(data.exercises)) data.exercises[s].completedOn = p.completedOn[s] || null;
+    const summary = TRACKS.find(t => t.id === tid);
+    if (summary) {
+      summary.done = Object.values(data.progress.status).filter(v => v === "completado").length;
+      summary.started = summary.done > 0;
+    }
   }
 
   function initSplitters() {
     const box = document.getElementById("ws");
     for (const kind of ["cols", "rows"]) {
-      const saved = store.get(`clingo-track-ws-${kind}`);
+      const saved = store.get(`fathom-ws-${kind}`) || store.get(`clingo-track-ws-${kind}`);
       if (saved) box.style.setProperty(kind === "cols" ? "--ws-left" : "--ws-res", saved);
     }
     box.querySelectorAll(".splitter").forEach(sp => {
@@ -616,7 +676,7 @@ export function startApp(DATA, SERVER) {
       const apply = frac => {
         const v = `${(Math.min(0.75, Math.max(0.2, frac)) * 100).toFixed(1)}%`;
         box.style.setProperty(prop, v);
-        store.set(`clingo-track-ws-${kind}`, v);
+        store.set(`fathom-ws-${kind}`, v);
         if (ws && ws.cm) ws.cm.refresh();
       };
       sp.addEventListener("pointerdown", e => {
@@ -645,9 +705,9 @@ export function startApp(DATA, SERVER) {
   }
   function saveNowDetached(st) {
     clearTimeout(st.saveTimer);
-    fetch(`/api/exercises/${st.slug}/save`, {
+    fetch(`${st.url}/save`, {
       method: "POST", keepalive: true,
-      headers: { "X-Track-Token": SERVER.token, "Content-Type": "application/json" },
+      headers: { "X-Fathom-Token": SERVER.token, "Content-Type": "application/json" },
       body: JSON.stringify({ code: getCode(st) }),
     }).catch(() => { /* la página se está cerrando */ });
   }
@@ -660,33 +720,73 @@ export function startApp(DATA, SERVER) {
   });
 
   function renderMissing() {
-    main.innerHTML = `<div class="prose"><h2>Esta página no existe</h2><p><a href="#/">Vuelve al inicio</a> o elige un ejercicio en el mapa.</p></div>`;
+    main.innerHTML = `<div class="prose"><h2>Esta página no existe</h2><p><a href="#/">Vuelve a la lista de tracks</a> o elige un ejercicio en el mapa.</p></div>`;
   }
 
-  /* ---------- Rutas ---------- */
+  /* ---------- Rutas ----------
+   * #/                              lista de tracks
+   * #/t/<track>                     portada del track
+   * #/t/<track>/api                 índice de conceptos
+   * #/t/<track>/e/<ejercicio>[/tab] un ejercicio; la pestaña "editor" abre el espacio de trabajo */
+  async function useTrack(tid) {
+    if (TID === tid && DATA) return;
+    let data = trackCache.get(tid);
+    if (!data) {
+      data = await api(`/api/tracks/${encodeURIComponent(tid)}`);
+      trackCache.set(tid, data);
+    }
+    DATA = data; EX = data.exercises; STATUS = data.progress.status;
+    ORDER = data.levels.flatMap(l => l.exercises);
+    TID = tid; BASE = `#/t/${tid}`;
+  }
+
   let lastRoute = "";
+  let routeSeq = 0;
   function go(hash, replace) {
     if (replace) { history.replaceState(null, "", hash); route(); } else location.hash = hash;
   }
-  function route() {
+  async function route() {
     const h = location.hash || "#/";
-    const m = h.match(/^#\/e\/([\w-]+)(?:\/(\w+))?/);
-    const routeKey = m ? `e/${m[1]}` : h;
-    const sameExercise = routeKey === lastRoute && m && m[2] !== "editor";
+    // Enlaces de antes de que hubiera varios tracks: #/e/<ejercicio> y #/api.
+    const legacy = h.match(/^#\/(e\/.+|api)$/);
+    if (legacy && TRACKS.length === 1) { go(`#/t/${TRACKS[0].id}/${legacy[1]}`, true); return; }
+    const m = h.match(/^#\/t\/([\w-]+)(?:\/(e|api)(?:\/([\w-]+)(?:\/(\w+))?)?)?\/?$/);
+    const exercise = m && m[2] === "e" && m[3] ? { slug: m[3], tab: m[4] } : null;
+    const routeKey = m ? `${m[1]}/${m[2] || ""}/${exercise ? exercise.slug : ""}` : h;
+    const sameExercise = exercise && routeKey === lastRoute && exercise.tab !== "editor";
     if (sameExercise && document.getElementById("panel")) {
-      renderPanel(m[1], m[2] || "intro");
+      renderPanel(exercise.slug, exercise.tab || "intro");
       return;
     }
     if (!h.startsWith("#/")) return; // ancla interna del documento
-    const inWorkspace = !!(m && m[2] === "editor");
+    const seq = ++routeSeq;
+    const inWorkspace = !!(exercise && exercise.tab === "editor");
     if (ws && !inWorkspace) leaveWorkspace();
-    lastRoute = inWorkspace ? `w/${m[1]}` : routeKey;
-    document.body.classList.toggle("ws-mode", inWorkspace);
     rail.classList.remove("open"); toggle.setAttribute("aria-expanded", "false");
-    if (inWorkspace) { renderWorkspace(m[1]); document.title = `Editor: ${EX[m[1]]?.title || "Ejercicio"}`; window.scrollTo(0, 0); return; }
-    if (m) { renderRail(m[1]); renderExercise(m[1], m[2] || "intro"); document.title = `${EX[m[1]]?.title || "Ejercicio"}: track de clingo`; }
-    else if (h === "#/api") { renderRail("api"); renderApi(); document.title = "Índice de la API: track de clingo"; }
-    else { renderRail("home"); renderHome(); document.title = "Track de clingo"; }
+
+    if (!m) {
+      lastRoute = h;
+      document.body.classList.remove("ws-mode");
+      renderRail("tracks"); renderTracks(); document.title = "fathom";
+      window.scrollTo(0, 0); main.focus({ preventScroll: true });
+      return;
+    }
+    try {
+      await useTrack(m[1]);
+    } catch (err) {
+      if (seq !== routeSeq) return;
+      document.body.classList.remove("ws-mode");
+      renderRail("tracks");
+      main.innerHTML = `<div class="prose"><h2>No se pudo abrir el track «${esc(m[1])}»</h2><p>${esc(err.message)}</p><p><a href="#/">Vuelve a la lista de tracks</a>.</p></div>`;
+      return;
+    }
+    if (seq !== routeSeq) return; // otra navegación llegó antes
+    lastRoute = inWorkspace ? `w/${routeKey}` : routeKey;
+    document.body.classList.toggle("ws-mode", inWorkspace);
+    if (inWorkspace) { renderWorkspace(exercise.slug); document.title = `Editor: ${EX[exercise.slug]?.title || "Ejercicio"}`; window.scrollTo(0, 0); return; }
+    if (exercise) { renderRail(exercise.slug); renderExercise(exercise.slug, exercise.tab || "intro"); document.title = `${EX[exercise.slug]?.title || "Ejercicio"}: ${DATA.name}`; }
+    else if (m[2] === "api") { renderRail("api"); renderApi(); document.title = `${DATA.index.title}: ${DATA.name}`; }
+    else { renderRail("home"); renderHome(); document.title = `${DATA.name}: fathom`; }
     window.scrollTo(0, 0);
     main.focus({ preventScroll: true });
   }

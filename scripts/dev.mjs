@@ -1,6 +1,6 @@
 /* npm run dev: arranca a la vez el servidor de Python (API y tests) y Vite.
  *
- * Python escribe .track-token al arrancar; Vite lo necesita para saber a qué
+ * Python escribe .fathom-token al arrancar; Vite lo necesita para saber a qué
  * puerto reenviar /api y qué token meter en la página, así que esperamos a
  * que exista antes de levantar Vite. */
 import { spawn } from "node:child_process";
@@ -9,9 +9,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "vite";
 
 const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
-rmSync(".track-token", { force: true }); // uno viejo apuntaría a un puerto muerto
+rmSync(".fathom-token", { force: true }); // uno viejo apuntaría a un puerto muerto
 
-const api = spawn(python, ["track.py", "serve", "--dev", "--no-browser"], { stdio: "inherit" });
+const api = spawn(python, ["fathom.py", "serve", "--dev", "--no-browser"], { stdio: "inherit" });
 api.on("error", err => {
   console.error(`\n  No se pudo arrancar Python (${python}): ${err.message}`);
   console.error("  Si tu intérprete se llama de otra forma: PYTHON=python3 npm run dev\n");
@@ -19,7 +19,7 @@ api.on("error", err => {
 });
 api.on("exit", code => process.exit(code ?? 1));
 
-for (let i = 0; !existsSync(".track-token"); i++) {
+for (let i = 0; !existsSync(".fathom-token"); i++) {
   if (i > 300) {
     console.error("  El servidor de Python no arrancó en 30 segundos.");
     api.kill();

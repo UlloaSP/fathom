@@ -1,5 +1,5 @@
 {
-  "name": "clingo-track",
+  "name": "fathom",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -15,5 +15,5 @@
   "dependencies": {
     "codemirror": "^5.65.16"
   },
-  "description": "Ejercicios al estilo de Exercism para aprender a fondo la API de Python de clingo"
+  "description": "Ejercicios al estilo de Exercism, por tracks, con editor en el navegador y tests que se ejecutan en tu máquina"
 }

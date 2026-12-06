@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
-"""Servidor local del track: la API de la web y el ejecutor de tests.
+"""Servidor local de fathom: la API de la web y el ejecutor de tests.
 
     npm start                 compila la web con Vite y arranca este servidor
     npm run dev               este servidor en modo --dev, más Vite con recarga en caliente
-    python track.py serve     solo el servidor (sirve dist/, que crea `npm run build`)
+    python fathom.py serve    solo el servidor (sirve dist/, que crea `npm run build`)
 
-Guarda lo que escribes en el editor en exercises/<ejercicio>/<modulo>.py (el
-mismo fichero que editarías a mano) y ejecuta pytest con tu clingo instalado.
+API (todas las llamadas llevan la cabecera X-Fathom-Token):
+
+    GET  /api/tracks                                    los tracks y tu progreso en cada uno
+    GET  /api/tracks/<track>                            un track entero, renderizado
+    GET  /api/tracks/<track>/exercises/<ej>             tu código y los tests de un ejercicio
+    POST /api/tracks/<track>/exercises/<ej>/save        guarda tu código
+    POST /api/tracks/<track>/exercises/<ej>/run         lo guarda y ejecuta los tests
+    POST /api/tracks/<track>/exercises/<ej>/reset       vuelve a la plantilla
+
+Guarda lo que escribes en el editor en tracks/<track>/exercises/<ej>/<modulo>.py
+(el mismo fichero que editarías a mano) y ejecuta pytest con tu Python.
 
 Seguridad: el servidor ejecuta código, así que solo escucha en 127.0.0.1,
 rechaza peticiones cuyo Host no sea el suyo (protección contra DNS rebinding)
 y exige en cada llamada a la API un token aleatorio que solo conoce la página
-que él mismo sirve (o Vite en desarrollo, que lo lee de .track-token). Otra
+que él mismo sirve (o Vite en desarrollo, que lo lee de .fathom-token). Otra
 web abierta en tu navegador no puede leer ese token.
 """
 from __future__ import annotations
@@ -38,12 +47,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-import track as T
-import track_data
+import catalog
+import fathom as F
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
-TOKEN_FILE = ROOT / ".track-token"
+TOKEN_FILE = ROOT / ".fathom-token"
 TEST_TIMEOUT = 90          # segundos; corta bucles infinitos en tu código
 MAX_BODY = 2_000_000       # bytes
 LOCAL_HOSTNAMES = {"127.0.0.1", "localhost"}
@@ -52,7 +61,7 @@ CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
     ".woff2": "font/woff2", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8",
 }
-CONFIG_PLACEHOLDER = 'id="track-server">null<'
+CONFIG_PLACEHOLDER = 'id="fathom-server">null<'
 
 
 class State:
@@ -60,11 +69,13 @@ class State:
         self.port = port
         self.token = secrets.token_urlsafe(32)
         self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-        self.track = T.load_track()
-        self._data: dict | None = None
+        self.tracks = F.load_tracks()
+        self._data: dict[str, dict] = {}
         self._data_lock = threading.Lock()
         self._run_locks: dict[str, threading.Lock] = {}
         self._locks_lock = threading.Lock()
+        # Un solo escritor a la vez de .progress.json, aunque corran tests de varios ejercicios.
+        self.progress_lock = threading.Lock()
 
     def client_config(self) -> dict:
         return {"token": self.token, "timeout": TEST_TIMEOUT}
@@ -75,27 +86,32 @@ class State:
             return None
         html = index.read_text(encoding="utf-8")
         cfg = json.dumps(self.client_config())
-        return html.replace(CONFIG_PLACEHOLDER, f'id="track-server">{cfg}<').encode("utf-8")
+        return html.replace(CONFIG_PLACEHOLDER, f'id="fathom-server">{cfg}<').encode("utf-8")
 
-    def data(self) -> dict:
-        """Ejercicios renderizados (en caché) con el progreso actual encima."""
+    def summaries(self) -> list[dict]:
+        progress = F.load_progress()
+        return [catalog.track_summary(t, F.completed_in(progress, tid)) for tid, t in self.tracks.items()]
+
+    def data(self, track_id: str) -> dict:
+        """Un track renderizado (en caché) con el progreso actual encima."""
+        track = self.tracks[track_id]
         with self._data_lock:
-            if self._data is None:
-                self._data = track_data.track_data()
-            static = self._data
-        return track_data.with_progress(static, self.track, T.load_progress())
+            if track_id not in self._data:
+                self._data[track_id] = catalog.track_data(track)
+            static = self._data[track_id]
+        return catalog.with_progress(static, track, F.completed_in(F.load_progress(), track_id))
 
-    def run_lock(self, slug: str) -> threading.Lock:
+    def run_lock(self, key: str) -> threading.Lock:
         with self._locks_lock:
-            return self._run_locks.setdefault(slug, threading.Lock())
+            return self._run_locks.setdefault(key, threading.Lock())
 
 
 # --------------------------------------------------------------------------
 # Ejercicios
 # --------------------------------------------------------------------------
 
-def exercise_paths(slug: str, meta: dict) -> dict:
-    folder = T.EXERCISES / slug
+def exercise_paths(track: dict, slug: str, meta: dict) -> dict:
+    folder = F.exercise_dir(track, slug)
     return {
         "folder": folder,
         "solution": folder / f"{meta['module']}.py",
@@ -112,7 +128,7 @@ def test_sources(test_file: Path) -> dict[str, str]:
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
             segment = ast.get_source_segment(src, node) or ""
-            out[node.name] = track_data.code_block(textwrap.dedent(segment), "python")
+            out[node.name] = catalog.code_block(textwrap.dedent(segment), "python")
     return out
 
 
@@ -121,17 +137,18 @@ def task_titles(instructions: Path) -> dict[int, str]:
     return {int(n): title.strip() for n, title in re.findall(r"^##\s+(\d+)\.\s*(.+)$", text, re.M)}
 
 
-def exercise_payload(slug: str, meta: dict) -> dict:
-    p = exercise_paths(slug, meta)
-    progress = T.load_progress()
+def exercise_payload(track: dict, slug: str, meta: dict) -> dict:
+    p = exercise_paths(track, slug, meta)
+    completed = F.completed_in(F.load_progress(), track["id"])
     return {
+        "track": track["id"],
         "slug": slug,
         "module": meta["module"],
-        "path": f"exercises/{slug}/{meta['module']}.py",
+        "path": f"tracks/{track['id']}/exercises/{slug}/{meta['module']}.py",
         "code": p["solution"].read_text(encoding="utf-8") if p["solution"].exists() else "",
         "tests": test_sources(p["tests"]),
         "tasks": task_titles(p["instructions"]),
-        "completed": slug in progress["completed"],
+        "completed": slug in completed,
     }
 
 
@@ -139,11 +156,11 @@ def save_code(path: Path, code: str) -> None:
     path.write_text(code, encoding="utf-8", newline="\n")
 
 
-def run_tests(slug: str, meta: dict) -> dict:
-    p = exercise_paths(slug, meta)
-    fd, report_path = tempfile.mkstemp(prefix="track-report-", suffix=".json")
+def run_tests(track: dict, slug: str, meta: dict) -> dict:
+    p = exercise_paths(track, slug, meta)
+    fd, report_path = tempfile.mkstemp(prefix="fathom-report-", suffix=".json")
     os.close(fd)
-    env = {**os.environ, "TRACK_JSON_REPORT": report_path, "PYTHONIOENCODING": "utf-8",
+    env = {**os.environ, "FATHOM_JSON_REPORT": report_path, "PYTHONIOENCODING": "utf-8",
            "PYTHONDONTWRITEBYTECODE": "1"}
     cmd = [sys.executable, "-m", "pytest", str(p["folder"]), "-q", "--tb=short", "-p", "no:cacheprovider"]
     try:
@@ -170,11 +187,13 @@ def run_tests(slug: str, meta: dict) -> dict:
 # HTTP
 # --------------------------------------------------------------------------
 
+EXERCISE_PATH = re.compile(r"/api/tracks/([\w-]+)/exercises/([\w-]+)")
+
+
 def make_handler(state: State, dev: bool):
-    track = state.track
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "clingo-track"
+        server_version = "fathom"
 
         def log_message(self, fmt, *args):  # silencio salvo errores
             if len(args) > 1 and str(args[1]).startswith(("4", "5")):
@@ -209,7 +228,7 @@ def make_handler(state: State, dev: bool):
             return self.headers.get("Host", "") in state.allowed_hosts
 
         def api_ok(self) -> bool:
-            if not secrets.compare_digest(self.headers.get("X-Track-Token", ""), state.token):
+            if not secrets.compare_digest(self.headers.get("X-Fathom-Token", ""), state.token):
                 self.error(HTTPStatus.FORBIDDEN, "Falta el token de la página. Recarga la web.")
                 return False
             origin = self.headers.get("Origin")
@@ -226,12 +245,21 @@ def make_handler(state: State, dev: bool):
             raw = self.rfile.read(length) if length else b"{}"
             return json.loads(raw.decode("utf-8") or "{}")
 
-        def exercise(self, slug: str):
+        def track(self, track_id: str):
+            track = state.tracks.get(track_id)
+            if track is None:
+                self.error(HTTPStatus.NOT_FOUND, f"No existe el track «{track_id}».")
+            return track
+
+        def exercise(self, track_id: str, slug: str):
+            track = self.track(track_id)
+            if track is None:
+                return None, None
             meta = track["exercises"].get(slug)
             if meta is None or meta.get("missing"):
-                self.error(HTTPStatus.NOT_FOUND, f"No existe el ejercicio «{slug}».")
-                return None
-            return meta
+                self.error(HTTPStatus.NOT_FOUND, f"El track «{track_id}» no tiene el ejercicio «{slug}».")
+                return None, None
+            return track, meta
 
         def static(self, path: str) -> None:
             target = (DIST / path.lstrip("/")).resolve()
@@ -248,13 +276,18 @@ def make_handler(state: State, dev: bool):
             if path.startswith("/api/"):
                 if not self.api_ok():
                     return None
-                if path == "/api/track":
-                    return self.json(HTTPStatus.OK, state.data())
-                m = re.fullmatch(r"/api/exercises/([\w-]+)", path)
+                if path == "/api/tracks":
+                    return self.json(HTTPStatus.OK, {"tracks": state.summaries()})
+                m = re.fullmatch(r"/api/tracks/([\w-]+)", path)
                 if m:
-                    meta = self.exercise(m.group(1))
+                    if self.track(m.group(1)) is not None:
+                        return self.json(HTTPStatus.OK, state.data(m.group(1)))
+                    return None
+                m = EXERCISE_PATH.fullmatch(path)
+                if m:
+                    track, meta = self.exercise(*m.groups())
                     if meta:
-                        return self.json(HTTPStatus.OK, exercise_payload(m.group(1), meta))
+                        return self.json(HTTPStatus.OK, exercise_payload(track, m.group(2), meta))
                     return None
                 return self.error(HTTPStatus.NOT_FOUND, "No encontrado.")
             if path in ("/", "/index.html"):
@@ -272,14 +305,14 @@ def make_handler(state: State, dev: bool):
                 return self.error(HTTPStatus.FORBIDDEN, "Host no permitido.")
             if not self.api_ok():
                 return None
-            m = re.fullmatch(r"/api/exercises/([\w-]+)/(save|run|reset)", urlparse(self.path).path)
+            m = re.fullmatch(EXERCISE_PATH.pattern + r"/(save|run|reset)", urlparse(self.path).path)
             if not m:
                 return self.error(HTTPStatus.NOT_FOUND, "No encontrado.")
-            slug, action = m.groups()
-            meta = self.exercise(slug)
+            track_id, slug, action = m.groups()
+            track, meta = self.exercise(track_id, slug)
             if meta is None:
                 return None
-            p = exercise_paths(slug, meta)
+            p = exercise_paths(track, slug, meta)
             try:
                 data = self.body()
             except (ValueError, json.JSONDecodeError) as exc:
@@ -296,26 +329,31 @@ def make_handler(state: State, dev: bool):
                 return self.json(HTTPStatus.OK, {"code": p["solution"].read_text(encoding="utf-8")})
 
             # run
-            lock = state.run_lock(slug)
+            if track["runner"] != "pytest":
+                return self.error(HTTPStatus.NOT_IMPLEMENTED,
+                                  f"Este track usa el ejecutor «{track['runner']}», que fathom todavía no sabe usar.")
+            lock = state.run_lock(f"{track_id}/{slug}")
             if not lock.acquire(blocking=False):
                 return self.error(HTTPStatus.CONFLICT, "Ya se están ejecutando los tests de este ejercicio.")
             try:
                 if "code" in data:
                     save_code(p["solution"], str(data["code"]))
-                report = run_tests(slug, meta)
+                report = run_tests(track, slug, meta)
                 tests = report.get("tests", [])
                 passed = (report.get("exitstatus") == 0 and tests
                           and all(t["outcome"] == "passed" for t in tests))
-                progress = T.load_progress()
-                newly = bool(passed) and slug not in progress["completed"]
-                if newly:
-                    progress["completed"][slug] = date.today().isoformat()
-                    T.save_progress(progress)
+                with state.progress_lock:
+                    progress = F.load_progress()
+                    completed = F.completed_in(progress, track_id)
+                    newly = bool(passed) and slug not in completed
+                    if newly:
+                        completed[slug] = date.today().isoformat()
+                        F.save_progress(progress)
                 report["passed"] = bool(passed)
                 report["newlyCompleted"] = newly
-                report["completed"] = slug in progress["completed"]
+                report["completed"] = slug in completed
                 if newly:
-                    report["progressPayload"] = track_data.progress_payload(track, progress)
+                    report["progressPayload"] = catalog.progress_payload(track, completed)
                 return self.json(HTTPStatus.OK, report)
             finally:
                 lock.release()
@@ -353,14 +391,17 @@ def serve(port: int = 4818, open_browser: bool = True, dev: bool = False) -> Non
                          "  (o `npm run build` y vuelve a lanzar este comando).\n")
     port = free_port(port)
     state = State(port)
-    state.data()  # calienta la caché antes de recibir la primera visita
+    if not state.tracks:
+        raise SystemExit("\n  No hay ningún track: falta tracks/<track>/track.json.\n")
+    for track_id in state.tracks:
+        state.data(track_id)  # calienta la caché antes de recibir la primera visita
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state, dev))
     write_token_file(state)
     url = f"http://127.0.0.1:{port}/"
     if dev:
-        print(f"\n  API del track en {url} (modo desarrollo: la web la sirve Vite)", flush=True)
+        print(f"\n  API de fathom en {url} (modo desarrollo: la web la sirve Vite)", flush=True)
     else:
-        print(f"\n  Track de clingo en {url}", flush=True)
+        print(f"\n  fathom en {url}", flush=True)
         print("  Ctrl+C para parar.\n", flush=True)
         if open_browser:
             threading.Timer(0.4, lambda: webbrowser.open(url)).start()
@@ -375,7 +416,7 @@ def serve(port: int = 4818, open_browser: bool = True, dev: bool = False) -> Non
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Servidor local del track de clingo")
+    parser = argparse.ArgumentParser(description="Servidor local de fathom")
     parser.add_argument("--port", type=int, default=4818)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--dev", action="store_true")

@@ -1,10 +1,10 @@
-"""Plugin de pytest del track.
+"""Plugin de pytest de fathom.
 
 1. Resumen por tareas al final de cada ejecución: cada test lleva
    ``@pytest.mark.task(taskno=N)`` y aquí se agrupan los resultados para que
    veas qué parte de ``instructions.md`` ya funciona, como en Exercism.
-2. Si existe la variable de entorno ``TRACK_JSON_REPORT``, escribe en esa ruta
-   un informe JSON con cada test. Lo usa el editor web (``track.py serve``).
+2. Si existe la variable de entorno ``FATHOM_JSON_REPORT``, escribe en esa ruta
+   un informe JSON con cada test. Lo usa el editor web (``fathom.py serve``).
 """
 import json
 import os
@@ -14,7 +14,7 @@ import pytest
 
 _results = defaultdict(lambda: {"passed": 0, "failed": 0})
 _task_of = {}
-_json_path = os.environ.get("TRACK_JSON_REPORT")
+_json_path = os.environ.get("FATHOM_JSON_REPORT")
 _records = {}
 _collection_errors = []
 
