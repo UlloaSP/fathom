@@ -1,0 +1,8 @@
+{
+  "title": "Decidir tú: la heurística del propagador",
+  "module": "heuristic_decide",
+  "blurb": "Implementa decide para elegir en qué literal se ramifica clasp y compáralo con la heurística de dominio de #heuristic.",
+  "difficulty": 4,
+  "prerequisites": ["propagator-propagate"],
+  "concepts": ["Propagator.decide", "Assignment.is_free", "Assignment.decision_level", "Assignment.decision", "PropagateInit.symbolic_atoms", "#heuristic", "--heuristic=Domain"]
+}

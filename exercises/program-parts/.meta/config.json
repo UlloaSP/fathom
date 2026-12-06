@@ -1,0 +1,8 @@
+{
+  "title": "Programas por partes",
+  "module": "program_parts",
+  "blurb": "Divide un programa con #program, instancia partes con parámetros paso a paso y descubre qué pasa cuando repites una.",
+  "difficulty": 2,
+  "prerequisites": ["building-symbols", "solve-result"],
+  "concepts": ["#program", "Control.add", "Control.ground", "Control.cleanup", "Control.enable_cleanup", "Control.symbolic_atoms"]
+}

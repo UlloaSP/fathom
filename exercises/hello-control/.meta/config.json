@@ -1,0 +1,8 @@
+{
+  "title": "Hola, Control",
+  "module": "hello_control",
+  "blurb": "Crea tu primer Control, añade un programa, haz el grounding y recoge todos sus answer sets.",
+  "difficulty": 1,
+  "prerequisites": [],
+  "concepts": ["Control", "Control.add", "Control.load", "Control.ground", "Control.solve", "Model.symbols"]
+}

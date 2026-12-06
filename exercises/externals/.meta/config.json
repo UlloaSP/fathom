@@ -1,0 +1,8 @@
+{
+  "title": "Átomos externos",
+  "module": "externals",
+  "blurb": "Deja átomos abiertos con #external y cambia su valor entre llamadas a solve sin volver a instanciar nada.",
+  "difficulty": 3,
+  "prerequisites": ["program-parts"],
+  "concepts": ["#external", "Control.assign_external", "Control.release_external", "TruthValue", "SymbolicAtom.is_external", "SymbolicAtom.literal"]
+}

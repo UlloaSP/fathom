@@ -1,0 +1,21 @@
+{
+  "title": "Anatomía de un símbolo",
+  "module": "symbol_anatomy",
+  "blurb": "Desmonta un clingo.Symbol: sus cinco tipos, sus atributos, cómo convertirlo a Python y en qué orden lo coloca clingo.",
+  "difficulty": 2,
+  "prerequisites": [
+    "hello-control"
+  ],
+  "concepts": [
+    "Symbol",
+    "SymbolType",
+    "Symbol.name",
+    "Symbol.arguments",
+    "Symbol.number",
+    "Symbol.string",
+    "Symbol.positive",
+    "Symbol.negative",
+    "Symbol.match",
+    "clingo.parse_term"
+  ]
+}

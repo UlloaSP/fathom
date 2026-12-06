@@ -1,0 +1,8 @@
+{
+  "title": "Colorear grafos de ida y vuelta",
+  "module": "graph_coloring_io",
+  "blurb": "Ejercicio de práctica: convierte un grafo de Python en hechos, resuelve su coloreado y devuelve los modelos como diccionarios, sin perder ni un dato por el camino.",
+  "difficulty": 3,
+  "prerequisites": ["building-symbols", "solve-result"],
+  "concepts": ["Function", "Number", "String", "Tuple_", "Symbol.match", "Model.symbols", "SolveResult"]
+}

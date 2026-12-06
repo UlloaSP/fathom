@@ -1,0 +1,8 @@
+{
+  "title": "El primer propagador: check",
+  "module": "propagator_check",
+  "blurb": "Registra un propagador que revisa cada asignación candidata y rechaza las que violan una restricción escrita en Python.",
+  "difficulty": 4,
+  "prerequisites": ["symbolic-atoms", "solve-control"],
+  "concepts": ["Control.register_propagator", "Propagator.init", "Propagator.check", "PropagateInit.solver_literal", "PropagateInit.check_mode", "PropagatorCheckMode", "PropagateControl.add_clause", "Assignment"]
+}

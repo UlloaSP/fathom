@@ -1,0 +1,8 @@
+{
+  "title": "Átomos de teoría",
+  "module": "theory_reader",
+  "blurb": "Define una gramática &sum propia, lee sus átomos tras el grounding y compruébalos tú mismo contra cada modelo.",
+  "difficulty": 4,
+  "prerequisites": ["symbolic-atoms"],
+  "concepts": ["#theory", "Control.theory_atoms", "TheoryAtom", "TheoryElement", "TheoryTerm", "TheoryTermType", "Model.is_true", "Model.extend"]
+}

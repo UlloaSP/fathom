@@ -1,0 +1,19 @@
+{
+  "title": "Suposiciones y núcleos",
+  "module": "assumptions_cores",
+  "blurb": "Pregunta «¿y si…?» sin tocar el programa, y cuando la respuesta sea no, averigua qué suposiciones chocan y redúcelas a una explicación mínima.",
+  "difficulty": 4,
+  "prerequisites": [
+    "solve-handle"
+  ],
+  "concepts": [
+    "Control.solve(assumptions)",
+    "literales de programa",
+    "SymbolicAtoms.__getitem__",
+    "SymbolicAtom.literal",
+    "Control.solve(on_core=...)",
+    "SolveHandle.core",
+    "núcleos insatisfacibles",
+    "explicaciones mínimas"
+  ]
+}

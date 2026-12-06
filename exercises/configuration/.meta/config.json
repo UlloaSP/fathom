@@ -1,0 +1,19 @@
+{
+  "title": "El árbol de configuración",
+  "module": "solver_config",
+  "blurb": "Recorre, documenta y modifica la configuración de clingo como el árbol de cadenas que realmente es.",
+  "difficulty": 2,
+  "prerequisites": [
+    "solve-result"
+  ],
+  "concepts": [
+    "Control.configuration",
+    "Configuration.keys",
+    "Configuration.description",
+    "Configuration.is_array",
+    "Control.configuration.solve.models",
+    "Control.configuration.solve.enum_mode",
+    "Control.configuration.solve.opt_mode",
+    "Control.configuration.solver[i]"
+  ]
+}

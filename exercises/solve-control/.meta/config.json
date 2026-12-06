@@ -1,0 +1,8 @@
+{
+  "title": "El SolveControl",
+  "module": "solve_control",
+  "blurb": "Añade cláusulas al solver mientras busca: proyecta a mano, compáralo con --project y reimplementa la enumeración de consecuencias de clasp.",
+  "difficulty": 4,
+  "prerequisites": ["model-anatomy", "building-symbols"],
+  "concepts": ["Model.context", "SolveControl", "SolveControl.add_clause", "SolveControl.add_nogood", "SolveControl.symbolic_atoms", "--project", "#project", "Control.add_project", "cláusulas de bloqueo"]
+}

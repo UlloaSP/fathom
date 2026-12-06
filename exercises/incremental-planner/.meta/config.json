@@ -1,0 +1,8 @@
+{
+  "title": "Planificador incremental",
+  "module": "incremental_planner",
+  "blurb": "Programa el bucle incremental clásico: amplía el horizonte paso a paso sobre un único Control hasta encontrar el plan más corto.",
+  "difficulty": 4,
+  "prerequisites": ["externals", "solve-handle"],
+  "concepts": ["#program", "#external", "Control.ground", "Control.assign_external", "Control.release_external", "resolución incremental"]
+}

@@ -1,0 +1,17 @@
+{
+  "title": "Mensajes y errores",
+  "module": "messages",
+  "blurb": "Captura los avisos y errores de clingo, sepáralos por fase y conviértelos en datos que tu programa pueda usar.",
+  "difficulty": 2,
+  "prerequisites": [
+    "hello-control"
+  ],
+  "concepts": [
+    "Control(logger=...)",
+    "Control(message_limit=...)",
+    "MessageCode",
+    "RuntimeError",
+    "parsing failed",
+    "grounding stopped because of errors"
+  ]
+}

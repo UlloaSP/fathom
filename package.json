@@ -1,0 +1,19 @@
+{
+  "name": "clingo-track",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "vite build && node scripts/py.mjs serve",
+    "verify": "node scripts/py.mjs verify"
+  },
+  "devDependencies": {
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "codemirror": "^5.65.16"
+  },
+  "description": "Ejercicios al estilo de Exercism para aprender a fondo la API de Python de clingo"
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Optimización",
+  "module": "optimization",
+  "blurb": "Encuentra el mejor answer set, todos los empatados y los que caben bajo una cota, y aprende por qué dos pesos iguales pueden contar como uno.",
+  "difficulty": 3,
+  "prerequisites": ["model-anatomy"],
+  "concepts": ["#minimize", "#maximize", "restricciones débiles", "prioridades", "Model.cost", "Model.priority", "Model.optimality_proven", "--opt-mode"]
+}

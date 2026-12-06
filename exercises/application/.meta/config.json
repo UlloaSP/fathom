@@ -1,0 +1,20 @@
+{
+  "title": "Tu propio clingo",
+  "module": "clingo_app",
+  "blurb": "Construye un ejecutable con la interfaz de clingo: opciones propias, validación, salida de modelos personalizada y captura de mensajes.",
+  "difficulty": 3,
+  "prerequisites": [
+    "configuration",
+    "messages-and-errors"
+  ],
+  "concepts": [
+    "Application",
+    "clingo.clingo_main",
+    "ApplicationOptions.add",
+    "ApplicationOptions.add_flag",
+    "Flag",
+    "Application.validate_options",
+    "Application.print_model",
+    "Application.logger"
+  ]
+}

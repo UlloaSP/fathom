@@ -1,0 +1,8 @@
+{
+  "title": "Leer el AST",
+  "module": "ast_parsing",
+  "blurb": "Convierte programas en árboles con parse_string, recórrelos y extrae predicados, posiciones y variables.",
+  "difficulty": 3,
+  "prerequisites": ["building-symbols"],
+  "concepts": ["clingo.ast.parse_string", "AST.ast_type", "AST.child_keys", "AST.keys", "Location", "Position", "ASTSequence"]
+}

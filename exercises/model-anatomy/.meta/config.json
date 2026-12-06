@@ -1,0 +1,8 @@
+{
+  "title": "Anatomía de un modelo",
+  "module": "model_anatomy",
+  "blurb": "Desmonta un clingo.Model: qué átomos, términos y falsos contiene, cómo preguntar por un átomo o un literal y qué metadatos lleva.",
+  "difficulty": 2,
+  "prerequisites": ["solve-result", "symbol-anatomy"],
+  "concepts": ["Model.symbols", "Model.contains", "Model.is_true", "Model.is_consequence", "Model.number", "Model.type", "ModelType", "Model.thread_id", "Model.cost", "Model.extend", "Control.solve(on_last)"]
+}

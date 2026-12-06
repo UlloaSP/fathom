@@ -1,0 +1,17 @@
+{
+  "title": "El veredicto del solver",
+  "module": "solve_result",
+  "blurb": "Interpreta el SolveResult: satisfacible, insatisfacible o desconocido, búsqueda agotada o interrumpida, y en qué orden llegan los callbacks.",
+  "difficulty": 2,
+  "prerequisites": [
+    "hello-control"
+  ],
+  "concepts": [
+    "SolveResult",
+    "--models",
+    "Control.interrupt",
+    "Control.solve(on_model=...)",
+    "Control.solve(on_finish=...)",
+    "Control.solve(on_last=...)"
+  ]
+}

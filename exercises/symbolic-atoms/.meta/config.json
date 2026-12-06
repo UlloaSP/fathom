@@ -1,0 +1,8 @@
+{
+  "title": "La tabla de átomos",
+  "module": "atom_inspector",
+  "blurb": "Inspecciona lo que el grounder dejó instanciado: hechos, externos, literales, firmas vacías y cómo cambia la tabla tras resolver.",
+  "difficulty": 2,
+  "prerequisites": ["program-parts"],
+  "concepts": ["Control.symbolic_atoms", "SymbolicAtoms.signatures", "SymbolicAtoms.by_signature", "SymbolicAtom.literal", "SymbolicAtom.is_fact", "SymbolicAtom.is_external", "Control.cleanup"]
+}

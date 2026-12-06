@@ -1,0 +1,22 @@
+{
+  "title": "Observadores",
+  "module": "ground_observer",
+  "blurb": "Espía el programa ground que el grounder entrega al solver y reconstrúyelo como texto.",
+  "difficulty": 4,
+  "prerequisites": [
+    "backend"
+  ],
+  "concepts": [
+    "Control.register_observer",
+    "Observer",
+    "Observer.init_program",
+    "Observer.begin_step",
+    "Observer.end_step",
+    "Observer.rule",
+    "Observer.weight_rule",
+    "Observer.minimize",
+    "Observer.external",
+    "Observer.output_atom",
+    "Observer.output_term"
+  ]
+}

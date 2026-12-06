@@ -1,0 +1,8 @@
+{
+  "title": "Lógica de diferencias",
+  "module": "difference_logic",
+  "blurb": "Práctica final: define &diff con #theory, tradúcelo a un grafo y escribe el propagador que detecta ciclos negativos y devuelve los valores de las variables.",
+  "difficulty": 5,
+  "prerequisites": ["propagator-propagate", "theory-atoms"],
+  "concepts": ["#theory", "PropagateInit.theory_atoms", "TheoryAtom", "TheoryTerm", "Propagator.check", "PropagateControl.add_clause", "Model.thread_id"]
+}

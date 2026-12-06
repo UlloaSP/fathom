@@ -1,0 +1,21 @@
+{
+  "title": "El SolveHandle",
+  "module": "solve_handle",
+  "blurb": "Toma el control de la búsqueda: pide modelos uno a uno, para cuando quieras, resuelve en segundo plano con límite de tiempo e interrumpe desde otro hilo.",
+  "difficulty": 3,
+  "prerequisites": [
+    "model-anatomy"
+  ],
+  "concepts": [
+    "Control.solve(yield_)",
+    "Control.solve(async_)",
+    "SolveHandle",
+    "SolveHandle.wait",
+    "SolveHandle.cancel",
+    "SolveHandle.get",
+    "SolveHandle.resume",
+    "SolveHandle.model",
+    "Control.interrupt",
+    "Control.solve(on_model=...)"
+  ]
+}

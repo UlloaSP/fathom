@@ -1,0 +1,8 @@
+{
+  "title": "Construir el AST",
+  "module": "ast_building",
+  "blurb": "Fabrica términos, literales, reglas y elecciones nodo a nodo, dales ubicaciones con sentido y envíalos al Control sin pasar por texto.",
+  "difficulty": 4,
+  "prerequisites": ["ast-transformer"],
+  "concepts": ["clingo.ast.Location", "clingo.ast.Position", "clingo.ast.Function", "clingo.ast.SymbolicTerm", "clingo.ast.Variable", "clingo.ast.Literal", "clingo.ast.Rule", "clingo.ast.Aggregate", "clingo.ast.Guard", "clingo.ast.ProgramBuilder"]
+}

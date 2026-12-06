@@ -1,0 +1,8 @@
+{
+  "title": "Propagar de verdad: propagate y undo",
+  "module": "propagator_propagate",
+  "blurb": "Escribe un propagador all-different que reacciona a cada literal vigilado, deduce consecuencias y deshace su estado al retroceder.",
+  "difficulty": 5,
+  "prerequisites": ["propagator-check"],
+  "concepts": ["PropagateInit.add_watch", "Propagator.propagate", "Propagator.undo", "PropagateControl.thread_id", "PropagateControl.propagate", "PropagateControl.add_clause", "PropagateControl.add_nogood", "Assignment.decision_level", "Assignment.trail"]
+}

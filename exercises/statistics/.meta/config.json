@@ -1,0 +1,19 @@
+{
+  "title": "Estadísticas",
+  "module": "solver_stats",
+  "blurb": "Lee lo que clingo mide en cada llamada, sube el nivel de detalle y publica tus propias estadísticas.",
+  "difficulty": 2,
+  "prerequisites": [
+    "configuration"
+  ],
+  "concepts": [
+    "Control.statistics",
+    "Control.statistics[\"summary\"]",
+    "Control.statistics[\"problem\"][\"lp\"]",
+    "Control.statistics[\"solving\"][\"solvers\"]",
+    "--stats",
+    "Control.solve(on_statistics=...)",
+    "StatisticsMap",
+    "StatisticsArray"
+  ]
+}

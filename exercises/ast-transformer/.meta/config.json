@@ -1,0 +1,8 @@
+{
+  "title": "Transformar el AST",
+  "module": "ast_transformer",
+  "blurb": "Reescribe programas antes del grounding con Transformer: renombra predicados, añade argumentos y literales, y relaja restricciones.",
+  "difficulty": 4,
+  "prerequisites": ["ast-parsing"],
+  "concepts": ["clingo.ast.Transformer", "Transformer.visit_children", "AST.update", "clingo.ast.ProgramBuilder", "ShowSignature"]
+}

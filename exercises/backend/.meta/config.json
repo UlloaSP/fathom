@@ -1,0 +1,8 @@
+{
+  "title": "El backend",
+  "module": "backend_builder",
+  "blurb": "Escribe programas ground directamente en el solver, sin texto ni grounder, y mézclalos con programas normales.",
+  "difficulty": 3,
+  "prerequisites": ["symbolic-atoms"],
+  "concepts": ["Control.backend", "Backend.add_atom", "Backend.add_rule", "Backend.add_weight_rule", "Backend.add_minimize", "Backend.add_external", "Backend.add_assume", "Backend.add_project", "literales del solver"]
+}

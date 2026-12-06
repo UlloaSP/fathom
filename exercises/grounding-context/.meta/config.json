@@ -1,0 +1,8 @@
+{
+  "title": "Python dentro del grounding",
+  "module": "grounding_context",
+  "blurb": "Llama a funciones de Python desde el programa con @f(X): objetos de contexto, conversiones de tipos, errores y #script.",
+  "difficulty": 3,
+  "prerequisites": ["building-symbols"],
+  "concepts": ["Control.ground(context=...)", "@funciones externas", "clingo.script.enable_python", "#script (python)", "MessageCode.OperationUndefined"]
+}

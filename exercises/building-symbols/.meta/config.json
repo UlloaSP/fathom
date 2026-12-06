@@ -1,0 +1,18 @@
+{
+  "title": "Construir símbolos",
+  "module": "building_symbols",
+  "blurb": "Fabrica símbolos desde datos de Python sin romper la sintaxis de ASP: Number, String, Function, Tuple_, #inf, #sup y hechos generados de forma segura.",
+  "difficulty": 2,
+  "prerequisites": [
+    "symbol-anatomy"
+  ],
+  "concepts": [
+    "Number",
+    "String",
+    "Function",
+    "Tuple_",
+    "Infimum",
+    "Supremum",
+    "clingo.parse_term"
+  ]
+}
